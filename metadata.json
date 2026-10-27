@@ -1,0 +1,6 @@
+{
+  "name": "Smart Safety Helmet — Telemetry Console",
+  "description": "Real-time industrial safety helmet telemetry dashboard and documentation reader for ESP32-S3, MPU6500, BME688, and LiDAR sensors.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

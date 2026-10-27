@@ -1,0 +1,2354 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Safety Helmet — Telemetry Console</title>
+  <meta name="description" content="Real-time industrial safety helmet telemetry dashboard and documentation reader for ESP32-S3, MPU6500, BME688, and LiDAR sensors." />
+  <meta property="og:title" content="Smart Safety Helmet — Telemetry Console" />
+  <meta property="og:description" content="Real-time industrial safety helmet telemetry dashboard and documentation reader for ESP32-S3, MPU6500, BME688, and LiDAR sensors." />
+  <meta property="og:type" content="website" />
+  <style>
+    :root {
+      --bg-page: #1a1e23;
+      --bg-card-top: #2b333b;
+      --bg-card-bot: #22282e;
+      --card-border: rgba(255, 255, 255, 0.05);
+      --amber: #F4B860;
+      --light-blue: #87B0CA;
+      --steel-blue: #4A7288;
+      --text: #E9EEF3;
+      --muted: #7C8794;
+      --danger: #E8685C;
+      --radius: 10px;
+      --font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      --transition-speed: 380ms;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      :root {
+        --transition-speed: 0ms;
+      }
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      min-height: 100vh;
+      background-color: var(--bg-page);
+      color: var(--text);
+      font-family: var(--font);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow-x: hidden;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* App Shell */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      max-width: 1680px;
+      margin: 0 auto;
+      padding: 16px 22px 20px;
+      gap: 12px;
+    }
+
+    @media (min-width: 901px) {
+      .app-shell.console-active {
+        height: 100vh;
+        overflow: hidden;
+      }
+    }
+
+    /* Top Header */
+    .top-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 10px 16px;
+      background: linear-gradient(135deg, var(--bg-card-top) 0%, var(--bg-card-bot) 100%);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .helmet-icon {
+      width: 22px;
+      height: 22px;
+      color: var(--amber);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+    }
+
+    .demo-badge {
+      display: none;
+      align-items: center;
+      gap: 5px;
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--amber);
+      background: rgba(244, 184, 96, 0.12);
+      border: 1px solid rgba(244, 184, 96, 0.3);
+      padding: 2px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .demo-badge.visible {
+      display: inline-flex;
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    /* Connection Pill */
+    .conn-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--card-border);
+      white-space: nowrap;
+    }
+
+    .conn-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--muted);
+      transition: background-color var(--transition-speed) ease;
+    }
+
+    .conn-pill[data-state="connected"] .conn-dot {
+      background: var(--light-blue);
+      box-shadow: 0 0 8px rgba(135, 176, 202, 0.6);
+    }
+
+    .conn-pill[data-state="demo"] .conn-dot {
+      background: var(--amber);
+      box-shadow: 0 0 8px rgba(244, 184, 96, 0.55);
+    }
+
+    .conn-pill[data-state="waiting"] .conn-dot {
+      background: var(--steel-blue);
+    }
+
+    .conn-pill[data-state="nosignal"] {
+      border-color: rgba(232, 104, 92, 0.35);
+      color: var(--danger);
+    }
+
+    .conn-pill[data-state="nosignal"] .conn-dot {
+      background: var(--danger);
+    }
+
+    /* Segmented Toggle [ Live | Demo ] */
+    .seg-toggle {
+      display: inline-flex;
+      background: rgba(0, 0, 0, 0.24);
+      padding: 2px;
+      border-radius: 7px;
+      border: 1px solid var(--card-border);
+    }
+
+    .seg-btn {
+      appearance: none;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: color 200ms ease, background-color 200ms ease;
+      white-space: nowrap;
+    }
+
+    .seg-btn:hover {
+      color: var(--text);
+    }
+
+    .seg-btn.active {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+    }
+
+    .seg-btn.active[data-mode="demo"] {
+      color: var(--amber);
+    }
+
+    .seg-btn.active[data-mode="live"] {
+      color: var(--light-blue);
+    }
+
+    /* Swap Button */
+    .swap-btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 12px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background-color 200ms ease, border-color 200ms ease;
+      white-space: nowrap;
+    }
+
+    .swap-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.16);
+    }
+
+    .swap-btn svg {
+      width: 13px;
+      height: 13px;
+      color: var(--light-blue);
+    }
+
+    button:focus-visible, a:focus-visible {
+      outline: 2px solid var(--amber);
+      outline-offset: 2px;
+    }
+
+    /* Slim Alert Banner */
+    .alert-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 16px;
+      border-radius: var(--radius);
+      background: rgba(232, 104, 92, 0.14);
+      border: 1px solid rgba(232, 104, 92, 0.45);
+      color: var(--text);
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+
+    .alert-banner.active {
+      display: flex;
+    }
+
+    .alert-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      flex-wrap: wrap;
+    }
+
+    .alert-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--danger);
+      box-shadow: 0 0 8px var(--danger);
+      flex-shrink: 0;
+    }
+
+    .alert-title {
+      font-weight: 600;
+      color: var(--danger);
+      text-transform: uppercase;
+      font-size: 10px;
+      letter-spacing: 0.06em;
+    }
+
+    .alert-items {
+      font-size: 11.5px;
+      color: var(--text);
+    }
+
+    .alert-meta {
+      font-size: 10px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    /* Views Switcher */
+    .view-container {
+      position: relative;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .view-pane {
+      transition: opacity var(--transition-speed) ease, transform var(--transition-speed) ease;
+    }
+
+    .view-pane[hidden] {
+      display: none !important;
+    }
+
+    /* 2x2 Console Grid */
+    .console-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      min-height: 0;
+    }
+
+    @media (max-width: 900px) {
+      .console-grid {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto;
+      }
+      .card {
+        min-height: 310px;
+      }
+    }
+
+    /* Card Styling (matches screenshot) */
+    .card {
+      background: linear-gradient(135deg, var(--bg-card-top) 0%, var(--bg-card-bot) 100%);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+      flex-shrink: 0;
+    }
+
+    .card-title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .card-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+      letter-spacing: 0.01em;
+    }
+
+    .card-subtitle {
+      font-size: 10px;
+      color: var(--muted);
+    }
+
+    .big-num {
+      font-size: 28px;
+      font-weight: 300;
+      color: var(--text);
+      line-height: 1.05;
+      letter-spacing: -0.02em;
+    }
+
+    .big-num .unit {
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--muted);
+      margin-left: 3px;
+    }
+
+    /* Card 1: Motion & Impact */
+    .motion-body {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 148px;
+      gap: 18px;
+      align-items: center;
+      min-height: 0;
+    }
+
+    @media (max-width: 540px) {
+      .motion-body {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .chart-stage {
+      width: 100%;
+      height: 100%;
+      min-height: 150px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .chart-svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    .readout-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-left: 12px;
+      border-left: 1px solid rgba(255, 255, 255, 0.04);
+    }
+
+    .readout-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .readout-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      color: var(--muted);
+    }
+
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .dot.amber { background: var(--amber); }
+    .dot.light-blue { background: var(--light-blue); }
+    .dot.steel-blue { background: var(--steel-blue); }
+    .dot.danger { background: var(--danger); }
+
+    .readout-val {
+      font-size: 18px;
+      font-weight: 300;
+      color: var(--text);
+      padding-left: 12px;
+    }
+
+    .readout-sub {
+      font-size: 9.5px;
+      color: var(--muted);
+      padding-left: 12px;
+    }
+
+    /* Card 2: Environment Pill Tabs & Spline */
+    .env-tabs {
+      display: inline-flex;
+      gap: 4px;
+      background: rgba(0, 0, 0, 0.2);
+      padding: 2px;
+      border-radius: 999px;
+      border: 1px solid var(--card-border);
+    }
+
+    .env-tab {
+      appearance: none;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 10px;
+      font-weight: 500;
+      padding: 3px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 200ms ease;
+    }
+
+    .env-tab:hover {
+      color: var(--text);
+    }
+
+    .env-tab.active {
+      background: rgba(135, 176, 202, 0.16);
+      color: var(--amber);
+      font-weight: 600;
+    }
+
+    .env-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.04);
+      font-size: 10px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .env-mini-strip {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .env-mini-item strong {
+      color: var(--text);
+      font-weight: 500;
+      margin-left: 3px;
+    }
+
+    /* Card 3: Safety Limits (Concentric Rings + Right Legend) */
+    .limits-body {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1.05fr;
+      gap: 16px;
+      align-items: center;
+      min-height: 0;
+    }
+
+    @media (max-width: 540px) {
+      .limits-body {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .rings-wrap {
+      width: 100%;
+      height: 100%;
+      max-height: 210px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .rings-svg {
+      width: 100%;
+      height: 100%;
+      max-width: 195px;
+      max-height: 195px;
+    }
+
+    .ring-track {
+      fill: none;
+      stroke: rgba(255, 255, 255, 0.05);
+    }
+
+    .ring-bar {
+      fill: none;
+      stroke-linecap: round;
+      transition: stroke-dashoffset var(--transition-speed) cubic-bezier(0.22, 1, 0.36, 1),
+                  stroke var(--transition-speed) ease;
+    }
+
+    .limits-legend {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      justify-content: center;
+    }
+
+    .limit-row {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .limit-row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .limit-name {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .limit-pct {
+      font-size: 10px;
+      color: var(--muted);
+    }
+
+    .limit-value-line {
+      padding-left: 13px;
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+
+    .limit-val {
+      font-size: 20px;
+      font-weight: 300;
+      color: var(--text);
+    }
+
+    .limit-of {
+      font-size: 10px;
+      color: var(--muted);
+    }
+
+    /* Card 4: Proximity (LiDAR) */
+    .lidar-top-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 4px;
+    }
+
+    .lidar-hero {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .lidar-rear-pill {
+      display: none;
+      align-items: baseline;
+      gap: 5px;
+      font-size: 10px;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--card-border);
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+
+    .lidar-rear-pill.visible {
+      display: inline-flex;
+    }
+
+    .lidar-rear-pill strong {
+      color: var(--light-blue);
+      font-weight: 500;
+      font-size: 12px;
+    }
+
+    .card-legend-inline {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 10px;
+      color: var(--muted);
+    }
+
+    .legend-pair {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    /* Empty / Waiting Overlay for Live Mode */
+    .waiting-hint {
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 0.02em;
+    }
+
+    /* READER VIEW */
+    .reader-wrapper {
+      display: grid;
+      grid-template-columns: 210px minmax(0, 720px);
+      gap: 40px;
+      justify-content: center;
+      padding: 20px 8px 64px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .reader-wrapper {
+        grid-template-columns: minmax(0, 720px);
+      }
+      .reader-toc {
+        display: none;
+      }
+    }
+
+    .reader-toc {
+      position: sticky;
+      top: 20px;
+      background: linear-gradient(135deg, var(--bg-card-top) 0%, var(--bg-card-bot) 100%);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    .toc-heading {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--amber);
+      margin-bottom: 10px;
+    }
+
+    .toc-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .toc-list a {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 11.5px;
+      line-height: 1.4;
+      display: block;
+      padding: 3px 0;
+      transition: color 180ms ease;
+    }
+
+    .toc-list a:hover {
+      color: var(--text);
+    }
+
+    .reader-content {
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+      line-height: 1.68;
+      font-size: 14.5px;
+      color: var(--text);
+    }
+
+    .reader-section {
+      background: linear-gradient(135deg, var(--bg-card-top) 0%, var(--bg-card-bot) 100%);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      padding: 26px 30px;
+    }
+
+    .reader-kicker {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--amber);
+      margin-bottom: 6px;
+    }
+
+    .reader-h1 {
+      font-size: 28px;
+      font-weight: 300;
+      color: var(--text);
+      line-height: 1.2;
+      margin-bottom: 8px;
+    }
+
+    .reader-tagline {
+      font-size: 15px;
+      color: var(--light-blue);
+      font-weight: 400;
+    }
+
+    .reader-h2 {
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .reader-h2 span.sec-num {
+      font-size: 11px;
+      color: var(--amber);
+      font-weight: 600;
+    }
+
+    .reader-p {
+      color: #d3dce6;
+      margin-bottom: 12px;
+    }
+
+    .reader-p:last-child {
+      margin-bottom: 0;
+    }
+
+    .reader-list {
+      padding-left: 18px;
+      color: #d3dce6;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .reader-list li::marker {
+      color: var(--amber);
+    }
+
+    .hw-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 12px;
+    }
+
+    @media (max-width: 600px) {
+      .hw-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .hw-card {
+      background: rgba(0, 0, 0, 0.18);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+
+    .hw-card-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--amber);
+      margin-bottom: 4px;
+    }
+
+    .hw-card-sub {
+      font-size: 10.5px;
+      color: var(--light-blue);
+      margin-bottom: 8px;
+    }
+
+    .hw-card-desc {
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .threshold-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 12.5px;
+    }
+
+    .threshold-table th,
+    .threshold-table td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .threshold-table th {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .threshold-table td.val-col {
+      color: var(--amber);
+      font-variant-numeric: tabular-nums;
+      font-weight: 500;
+    }
+
+    .arch-diagram-wrap {
+      margin-top: 14px;
+      background: rgba(0, 0, 0, 0.2);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 16px;
+      overflow-x: auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell console-active" id="appShell">
+    <!-- HEADER -->
+    <header class="top-header">
+      <div class="brand-group">
+        <svg class="helmet-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3a9 9 0 0 0-9 9v3.5a1.5 1.5 0 0 0 1.5 1.5h15a1.5 1.5 0 0 0 1.5-1.5V12a9 9 0 0 0-9-9Z" />
+          <path d="M10 3.2V10" />
+          <path d="M14 3.2V10" />
+          <path d="M2 17h20" />
+        </svg>
+        <h1 class="brand-title" id="projectTitle">Smart Safety Helmet</h1>
+        <span class="demo-badge" id="demoBadge">DEMO DATA</span>
+      </div>
+
+      <div class="header-controls">
+        <!-- Connection Status Pill -->
+        <div class="conn-pill" id="connPill" data-state="demo" role="status" aria-live="polite">
+          <span class="conn-dot"></span>
+          <span id="connText">Demo</span>
+        </div>
+
+        <!-- Segmented Toggle: [ Live | Demo ] -->
+        <div class="seg-toggle" role="group" aria-label="Telemetry Data Mode">
+          <button type="button" class="seg-btn" id="btnModeLive" data-mode="live" aria-pressed="false">Live</button>
+          <button type="button" class="seg-btn active" id="btnModeDemo" data-mode="demo" aria-pressed="true">Demo</button>
+        </div>
+
+        <!-- View Swap Button: Console / Reader -->
+        <button type="button" class="swap-btn" id="btnSwapView" aria-label="Switch between Live Console and Reader View">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 6h16M4 12h16M4 18h10" />
+          </svg>
+          <span id="swapBtnLabel">Console / Reader</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- SLIM ALERT BANNER (Hidden by default) -->
+    <div class="alert-banner" id="alertBanner" role="region" aria-live="polite" aria-label="Active Safety Alerts">
+      <div class="alert-left">
+        <span class="alert-dot"></span>
+        <span class="alert-title">Safety Alert</span>
+        <span class="alert-items" id="alertText"></span>
+      </div>
+      <span class="alert-meta tabular" id="alertTime"></span>
+    </div>
+
+    <!-- MAIN VIEW CONTAINER -->
+    <div class="view-container">
+      <!-- VIEW 1: LIVE CONSOLE (2x2 Grid) -->
+      <main id="consoleView" class="view-pane console-grid" aria-label="Live Telemetry Console">
+        <!-- CARD 1: Motion & Impact (Stacked Pill Bars + Readouts) -->
+        <section class="card" aria-labelledby="titleMotion">
+          <div class="card-header">
+            <div class="card-title-group">
+              <h2 class="card-title" id="titleMotion">Motion &amp; Impact</h2>
+              <span class="card-subtitle">MPU6500 · 14 buckets (~4 s window each)</span>
+            </div>
+            <div class="card-legend-inline">
+              <span class="legend-pair"><span class="dot amber"></span>Avg |a|</span>
+              <span class="legend-pair"><span class="dot light-blue"></span>Peak Δ</span>
+            </div>
+          </div>
+
+          <div class="motion-body">
+            <div class="chart-stage">
+              <svg class="chart-svg" id="motionBarsSvg" viewBox="0 0 380 170" preserveAspectRatio="none" role="img" aria-label="Stacked pill bars of average and peak acceleration"></svg>
+            </div>
+
+            <div class="readout-stack tabular">
+              <div class="readout-item">
+                <span class="readout-label"><span class="dot amber"></span>Accel |a|</span>
+                <div class="readout-val" id="valAccelMag">--</div>
+                <div class="readout-sub" id="valAccelAxes">ax -- · ay -- · az --</div>
+              </div>
+              <div class="readout-item">
+                <span class="readout-label"><span class="dot light-blue"></span>Pitch / Roll</span>
+                <div class="readout-val" id="valPitchRoll">-- / --</div>
+                <div class="readout-sub">Gravity vector tilt</div>
+              </div>
+              <div class="readout-item">
+                <span class="readout-label"><span class="dot steel-blue"></span>Gyro rate</span>
+                <div class="readout-val" id="valGyroRate">--</div>
+                <div class="readout-sub">Angular velocity</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- CARD 2: Environment (Smooth Spline + Series Pill Tabs) -->
+        <section class="card" aria-labelledby="titleEnv">
+          <div class="card-header">
+            <div class="card-title-group">
+              <h2 class="card-title" id="titleEnv">Environment</h2>
+              <div class="env-tabs" role="tablist" aria-label="Environment Sensor Series">
+                <button type="button" role="tab" class="env-tab active" data-series="temp" aria-selected="true">Temp</button>
+                <button type="button" role="tab" class="env-tab" data-series="hum" aria-selected="false">Humidity</button>
+                <button type="button" role="tab" class="env-tab" data-series="pres" aria-selected="false">Pressure</button>
+                <button type="button" role="tab" class="env-tab" data-series="gas" aria-selected="false">Gas</button>
+              </div>
+            </div>
+            <div class="big-num tabular" id="valEnvHero">--</div>
+          </div>
+
+          <div class="chart-stage">
+            <svg class="chart-svg" id="envSplineSvg" viewBox="0 0 480 150" preserveAspectRatio="none" role="img" aria-label="60 second environmental spline trend"></svg>
+          </div>
+
+          <div class="env-footer tabular">
+            <div class="env-mini-strip">
+              <span class="env-mini-item">Temp <strong id="miniTemp">--</strong></span>
+              <span class="env-mini-item">Hum <strong id="miniHum">--</strong></span>
+              <span class="env-mini-item">Pres <strong id="miniPres">--</strong></span>
+              <span class="env-mini-item">Gas <strong id="miniGas">--</strong></span>
+            </div>
+            <span>60 s rolling window</span>
+          </div>
+        </section>
+
+        <!-- CARD 3: Safety Limits (3 Concentric SVG Rings + Right Legend) -->
+        <section class="card" aria-labelledby="titleLimits">
+          <div class="card-header">
+            <div class="card-title-group">
+              <h2 class="card-title" id="titleLimits">Safety Limits</h2>
+              <span class="card-subtitle">Proximity to hazard thresholds (red &gt; 85%)</span>
+            </div>
+            <span class="waiting-hint tabular" id="limitsPeakHint">10 s peak load</span>
+          </div>
+
+          <div class="limits-body">
+            <div class="rings-wrap">
+              <svg class="rings-svg" viewBox="0 0 200 200" role="img" aria-label="Three concentric safety threshold rings">
+                <!-- Outer Ring: Heat (r=78, C=490.09) -->
+                <circle class="ring-track" cx="100" cy="100" r="78" stroke-width="11" />
+                <circle class="ring-bar" id="ringHeat" cx="100" cy="100" r="78" stroke-width="11"
+                  stroke="#F4B860" stroke-dasharray="490.09" stroke-dashoffset="490.09"
+                  transform="rotate(-90 100 100)" />
+
+                <!-- Middle Ring: Air (r=58, C=364.42) -->
+                <circle class="ring-track" cx="100" cy="100" r="58" stroke-width="11" />
+                <circle class="ring-bar" id="ringAir" cx="100" cy="100" r="58" stroke-width="11"
+                  stroke="#87B0CA" stroke-dasharray="364.42" stroke-dashoffset="364.42"
+                  transform="rotate(-90 100 100)" />
+
+                <!-- Inner Ring: Impact (r=38, C=238.76) -->
+                <circle class="ring-track" cx="100" cy="100" r="38" stroke-width="11" />
+                <circle class="ring-bar" id="ringImpact" cx="100" cy="100" r="38" stroke-width="11"
+                  stroke="#4A7288" stroke-dasharray="238.76" stroke-dashoffset="238.76"
+                  transform="rotate(-90 100 100)" />
+
+                <!-- Center Summary Text -->
+                <text x="100" y="97" text-anchor="middle" fill="#E9EEF3" font-size="18" font-weight="300" class="tabular" id="ringCenterPct">--%</text>
+                <text x="100" y="113" text-anchor="middle" fill="#7C8794" font-size="9">PEAK LOAD</text>
+              </svg>
+            </div>
+
+            <div class="limits-legend tabular">
+              <div class="limit-row">
+                <div class="limit-row-top">
+                  <span class="limit-name"><span class="dot amber" id="dotLimitHeat"></span>Heat</span>
+                  <span class="limit-pct" id="pctLimitHeat">--%</span>
+                </div>
+                <div class="limit-value-line">
+                  <span class="limit-val" id="valLimitHeat">--</span>
+                  <span class="limit-of" id="ofLimitHeat">of 38 °C</span>
+                </div>
+              </div>
+
+              <div class="limit-row">
+                <div class="limit-row-top">
+                  <span class="limit-name"><span class="dot light-blue" id="dotLimitAir"></span>Air pollution</span>
+                  <span class="limit-pct" id="pctLimitAir">--%</span>
+                </div>
+                <div class="limit-value-line">
+                  <span class="limit-val" id="valLimitAir">--</span>
+                  <span class="limit-of" id="ofLimitAir">clean ≥ 100 kΩ</span>
+                </div>
+              </div>
+
+              <div class="limit-row">
+                <div class="limit-row-top">
+                  <span class="limit-name"><span class="dot steel-blue" id="dotLimitImpact"></span>Impact (10 s)</span>
+                  <span class="limit-pct" id="pctLimitImpact">--%</span>
+                </div>
+                <div class="limit-value-line">
+                  <span class="limit-val" id="valLimitImpact">--</span>
+                  <span class="limit-of" id="ofLimitImpact">of 2.5 g</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- CARD 4: Proximity (LiDAR) (Layered Area Chart + Min/Avg Vertical Markers) -->
+        <section class="card" aria-labelledby="titleLidar">
+          <div class="lidar-top-row">
+            <div>
+              <div class="lidar-hero">
+                <div class="big-num tabular" id="valLidarFront">--</div>
+                <div class="lidar-rear-pill tabular" id="rearLidarWrap">
+                  Rear <strong id="valLidarRear">--</strong> cm
+                </div>
+              </div>
+              <span class="card-subtitle" id="titleLidar">Proximity (LiDAR) · Front clearance (cm)</span>
+            </div>
+
+            <div class="card-legend-inline">
+              <span class="legend-pair"><span class="dot light-blue"></span>Safe</span>
+              <span class="legend-pair"><span class="dot amber"></span>Warning</span>
+              <span class="legend-pair"><span class="dot danger"></span>Danger</span>
+            </div>
+          </div>
+
+          <div class="chart-stage">
+            <svg class="chart-svg" id="lidarAreaSvg" viewBox="0 0 480 158" preserveAspectRatio="none" role="img" aria-label="60 second LiDAR distance layered area chart with Min and Avg markers"></svg>
+          </div>
+        </section>
+      </main>
+
+      <!-- VIEW 2: READER VIEW (Single-Column Documentation + Sticky TOC) -->
+      <article id="readerView" class="view-pane" hidden aria-label="Project Documentation Reader View">
+        <div class="reader-wrapper">
+          <nav class="reader-toc" aria-label="Table of Contents">
+            <div class="toc-heading">Contents</div>
+            <ul class="toc-list" id="readerTocList"></ul>
+          </nav>
+          <div class="reader-content" id="readerContentRoot"></div>
+        </div>
+      </article>
+    </div>
+  </div>
+
+  <script type="module">
+    /* ==========================================================================
+     * CONFIG BLOCK — Edit Firebase keys, RTDB path, alert thresholds & copy here
+     * ========================================================================== */
+    const CONFIG = {
+      PROJECT_NAME: "Smart Safety Helmet",
+      DEFAULT_MODE: "demo", // "demo" or "live"
+      DB_PATH: "helmet/live",
+      NO_SIGNAL_TIMEOUT_MS: 5000, // 5 s local receive timeout
+
+      // Firebase project configuration for Live Mode
+      firebaseConfig: {
+        apiKey: "AIzaSyCXr9G2a4FDLwcMV88-zVPyAY8LJXh41Ls",
+        authDomain: "shivang-55a8d.firebaseapp.com",
+        databaseURL: "https://shivang-55a8d-default-rtdb.firebaseio.com",
+        projectId: "shivang-55a8d",
+        storageBucket: "shivang-55a8d.firebasestorage.app",
+        messagingSenderId: "74411154357",
+        appId: "1:74411154357:web:985f454b078b35be8557fc",
+        measurementId: "G-BG33W3H2V1"
+      },
+
+      // Client-side Safety Alert & Ring Thresholds
+      THRESHOLDS: {
+        IMPACT_G: 2.5,        // Alert & 100% ring when |a| >= 2.5 g
+        TILT_DEG: 45,         // Possible fall when |pitch| or |roll| > 45 deg
+        TILT_SECONDS: 3,      // Sustained tilt duration in seconds before fall alert
+        TEMP_MAX: 38.0,       // Heat alert when temperature > 38 °C
+        GAS_CLEAN_KOHM: 100,  // Clean air baseline resistance (kOhm) -> 0% pollution
+        GAS_BAD_KOHM: 25,     // Bad air alert threshold (kOhm) -> 100% limit
+        WARN_CM: 120,         // Dashed warning line on LiDAR chart (cm)
+        DANGER_CM: 50         // Obstacle too close alert when front < 50 cm
+      },
+
+      // Editable Reader View Copy & [PLACEHOLDERS]
+      READER_CONTENT: {
+        tagline: "Real-time multi-sensor wearable telemetry for industrial hazard prevention and rapid incident response.",
+        overview: [
+          "Industrial workers in tunneling, mining, heavy construction, and chemical processing face invisible environmental hazards, sudden kinetic impacts, and blind-spot machinery collisions.",
+          "The Smart Safety Helmet integrates inertial motion sensing, volatile organic compound (VOC) environmental analysis, and solid-state optical ranging onto an ESP32-S3 wireless node. Telemetry streams once per second over Wi-Fi to Firebase Realtime Database, giving safety supervisors immediate situational awareness."
+        ],
+        features: [
+          "Continuous 6-axis inertial impact and posture monitoring (computing total |a| g-load, pitch, roll, and angular velocity).",
+          "Four-parameter micro-environment tracking (ambient temperature, relative humidity, barometric pressure, and MOX gas resistance).",
+          "Time-of-Flight LiDAR proximity envelopes with automatic warning and danger clearance markers.",
+          "Zero-trust separation between Live hardware telemetry and client-side Demo simulation.",
+          "Instant client-side hazard evaluation with auto-clearing visual alert banners."
+        ],
+        hardware: [
+          {
+            name: "ESP32-S3 Dual-Core MCU",
+            role: "Edge Processing & Wi-Fi Telemetry Node",
+            desc: "Samples all sensor buses over I2C/UART, formats JSON telemetry payloads at ~1 Hz, and maintains the TLS connection to Firebase Realtime Database."
+          },
+          {
+            name: "MPU6500 6-Axis IMU",
+            role: "3-Axis Accelerometer + 3-Axis Gyroscope",
+            desc: "Measures linear acceleration in g and angular rate in deg/s. Computes worker pitch and roll angles from the gravity vector (no magnetometer required)."
+          },
+          {
+            name: "Bosch BME688",
+            role: "Temperature, Humidity, Pressure & MOX Gas",
+            desc: "Detects thermal stress (°C), humidity (%), barometric shifts (hPa), and volatile organic compounds via metal-oxide gas resistance (kΩ)."
+          },
+          {
+            name: "Solid-State LiDAR",
+            role: "Front & Optional Rear Optical Ranging",
+            desc: "Measures obstacle clearance in centimeters (cm) to warn workers and supervisors before overhead or frontal collisions occur."
+          }
+        ],
+        usage: [
+          "Use the [ Live | Demo ] segmented control in the header to switch between real ESP32-S3 hardware packets and the self-running 1 Hz synthetic simulator.",
+          "In Live mode, the dashboard subscribes strictly to Firebase RTDB at helmet/live and never synthesizes fake fallback readings. If no packet arrives for 5 seconds, the status pill transitions to 'No signal'.",
+          "Click the 'Console / Reader' button (or link directly to #console or #reader) to swap between the 2x2 telemetry wall display and this technical specification."
+        ],
+        techStack: [
+          "Embedded Firmware: ESP32-S3 (C++ / Arduino / ESP-IDF) streaming JSON over Wi-Fi.",
+          "Cloud Transport: Google Firebase Realtime Database (Modular JS SDK v10.14.1).",
+          "Frontend Console: Self-contained HTML5, CSS3, and custom high-DPI SVG telemetry visualizers with zero build step."
+        ],
+        futureScope: [
+          "On-helmet haptic and piezo buzzer feedback synchronized with dashboard threshold alerts.",
+          "Multi-worker fleet grid view for supervising entire shift crews across underground sectors.",
+          "Edge TinyML fall-classification model running directly on ESP32-S3 vector instructions."
+        ],
+        teamCredits: {
+          institution: "[PLACEHOLDER: Department / University or Organization Name]",
+          members: "[PLACEHOLDER: Team Member 1 · Team Member 2 · Team Member 3]",
+          advisor: "[PLACEHOLDER: Project Advisor / Supervisor Name]",
+          repoLink: "[PLACEHOLDER: https://github.com/your-org/smart-safety-helmet]"
+        }
+      }
+    };
+
+    /* ==========================================================================
+     * STATE & ROLLING 60-SECOND BUFFERS
+     * ========================================================================== */
+    const MAX_POINTS = 60;
+    const BUCKET_COUNT = 14;
+    const BUCKET_SIZE = 4; // ~4 seconds per bar bucket
+
+    let currentMode = CONFIG.DEFAULT_MODE === "live" ? "live" : "demo";
+    let selectedEnvSeries = "temp"; // "temp" | "hum" | "pres" | "gas"
+
+    // Rolling 60-point history buffer
+    let history = [];
+    let tiltExceedStartMs = null;
+    let lastPacketLocalMs = 0;
+
+    // Controllers
+    let demoTimerId = null;
+    let watchdogTimerId = null;
+    let firebaseUnsubscribe = null;
+    let firebaseDbInstance = null;
+
+    // DOM References
+    const elProjectTitle = document.getElementById("projectTitle");
+    const elDemoBadge = document.getElementById("demoBadge");
+    const elConnPill = document.getElementById("connPill");
+    const elConnText = document.getElementById("connText");
+    const elBtnLive = document.getElementById("btnModeLive");
+    const elBtnDemo = document.getElementById("btnModeDemo");
+    const elBtnSwap = document.getElementById("btnSwapView");
+    const elSwapLabel = document.getElementById("swapBtnLabel");
+    const elAppShell = document.getElementById("appShell");
+    const elConsoleView = document.getElementById("consoleView");
+    const elReaderView = document.getElementById("readerView");
+
+    const elAlertBanner = document.getElementById("alertBanner");
+    const elAlertText = document.getElementById("alertText");
+    const elAlertTime = document.getElementById("alertTime");
+
+    // Card 1 DOM
+    const elMotionSvg = document.getElementById("motionBarsSvg");
+    const elValAccelMag = document.getElementById("valAccelMag");
+    const elValAccelAxes = document.getElementById("valAccelAxes");
+    const elValPitchRoll = document.getElementById("valPitchRoll");
+    const elValGyroRate = document.getElementById("valGyroRate");
+
+    // Card 2 DOM
+    const elEnvSvg = document.getElementById("envSplineSvg");
+    const elValEnvHero = document.getElementById("valEnvHero");
+    const elMiniTemp = document.getElementById("miniTemp");
+    const elMiniHum = document.getElementById("miniHum");
+    const elMiniPres = document.getElementById("miniPres");
+    const elMiniGas = document.getElementById("miniGas");
+    const envTabButtons = Array.from(document.querySelectorAll(".env-tab"));
+
+    // Card 3 DOM
+    const elRingHeat = document.getElementById("ringHeat");
+    const elRingAir = document.getElementById("ringAir");
+    const elRingImpact = document.getElementById("ringImpact");
+    const elRingCenterPct = document.getElementById("ringCenterPct");
+    const elDotLimitHeat = document.getElementById("dotLimitHeat");
+    const elDotLimitAir = document.getElementById("dotLimitAir");
+    const elDotLimitImpact = document.getElementById("dotLimitImpact");
+    const elPctLimitHeat = document.getElementById("pctLimitHeat");
+    const elPctLimitAir = document.getElementById("pctLimitAir");
+    const elPctLimitImpact = document.getElementById("pctLimitImpact");
+    const elValLimitHeat = document.getElementById("valLimitHeat");
+    const elValLimitAir = document.getElementById("valLimitAir");
+    const elValLimitImpact = document.getElementById("valLimitImpact");
+    const elOfLimitHeat = document.getElementById("ofLimitHeat");
+    const elOfLimitAir = document.getElementById("ofLimitAir");
+    const elOfLimitImpact = document.getElementById("ofLimitImpact");
+
+    // Card 4 DOM
+    const elLidarSvg = document.getElementById("lidarAreaSvg");
+    const elValLidarFront = document.getElementById("valLidarFront");
+    const elRearLidarWrap = document.getElementById("rearLidarWrap");
+    const elValLidarRear = document.getElementById("valLidarRear");
+
+    /* ==========================================================================
+     * SENSOR MATH & PACKET NORMALIZATION
+     * ========================================================================== */
+    function isFiniteNum(v) {
+      return typeof v === "number" && Number.isFinite(v);
+    }
+
+    function parsePacket(raw, timestampMs = Date.now()) {
+      const imu = (raw && raw.imu) || {};
+      const env = (raw && raw.env) || {};
+      const lidar = (raw && raw.lidar) || {};
+
+      const ax = isFiniteNum(imu.ax) ? imu.ax : null;
+      const ay = isFiniteNum(imu.ay) ? imu.ay : null;
+      const az = isFiniteNum(imu.az) ? imu.az : null;
+      const gx = isFiniteNum(imu.gx) ? imu.gx : null;
+      const gy = isFiniteNum(imu.gy) ? imu.gy : null;
+      const gz = isFiniteNum(imu.gz) ? imu.gz : null;
+
+      let accelMag = null;
+      let pitch = null;
+      let roll = null;
+      if (ax !== null && ay !== null && az !== null) {
+        accelMag = Math.sqrt(ax * ax + ay * ay + az * az);
+        pitch = Math.atan2(-ax, Math.sqrt(ay * ay + az * az)) * (180 / Math.PI);
+        roll = Math.atan2(ay, az) * (180 / Math.PI);
+      }
+
+      let gyroRate = null;
+      if (gx !== null && gy !== null && gz !== null) {
+        gyroRate = Math.sqrt(gx * gx + gy * gy + gz * gz);
+      }
+
+      const temp = isFiniteNum(env.temp) ? env.temp : null;
+      const hum = isFiniteNum(env.hum) ? env.hum : null;
+      const pres = isFiniteNum(env.pres) ? env.pres : null;
+      const gas = isFiniteNum(env.gas) ? env.gas : null;
+
+      const front = isFiniteNum(lidar.front) ? lidar.front : null;
+      const rear = isFiniteNum(lidar.rear) ? lidar.rear : null;
+
+      return {
+        ts: timestampMs,
+        imu: { ax, ay, az, gx, gy, gz, accelMag, pitch, roll, gyroRate },
+        env: { temp, hum, pres, gas },
+        lidar: { front, rear }
+      };
+    }
+
+    function pushPacket(pkt) {
+      history.push(pkt);
+      if (history.length > MAX_POINTS) {
+        history.shift();
+      }
+      evaluateTiltWindow(pkt);
+      renderAll();
+    }
+
+    function clearBuffers() {
+      history = [];
+      tiltExceedStartMs = null;
+      lastPacketLocalMs = 0;
+    }
+
+    function evaluateTiltWindow(pkt) {
+      const { pitch, roll } = pkt.imu;
+      const limit = CONFIG.THRESHOLDS.TILT_DEG;
+      if (pitch !== null && roll !== null && (Math.abs(pitch) > limit || Math.abs(roll) > limit)) {
+        if (tiltExceedStartMs === null) {
+          tiltExceedStartMs = pkt.ts;
+        }
+      } else {
+        tiltExceedStartMs = null;
+      }
+    }
+
+    /* ==========================================================================
+     * CONNECTION STATUS PILL UPDATER
+     * ========================================================================== */
+    function setConnectionStatus(state, text) {
+      elConnPill.setAttribute("data-state", state);
+      elConnText.textContent = text;
+    }
+
+    /* ==========================================================================
+     * RENDERING: EMPTY / "--" STATE (When waiting in Live mode)
+     * ========================================================================== */
+    function renderEmptyState() {
+      elValAccelMag.textContent = "--";
+      elValAccelAxes.textContent = "ax -- · ay -- · az --";
+      elValPitchRoll.textContent = "-- / --";
+      elValGyroRate.textContent = "--";
+
+      elValEnvHero.innerHTML = `--`;
+      elMiniTemp.textContent = "--";
+      elMiniHum.textContent = "--";
+      elMiniPres.textContent = "--";
+      elMiniGas.textContent = "--";
+
+      updateRing(elRingHeat, 490.09, 0, "#F4B860", elDotLimitHeat, "amber");
+      updateRing(elRingAir, 364.42, 0, "#87B0CA", elDotLimitAir, "light-blue");
+      updateRing(elRingImpact, 238.76, 0, "#4A7288", elDotLimitImpact, "steel-blue");
+      elRingCenterPct.textContent = "--%";
+      elPctLimitHeat.textContent = "--%";
+      elPctLimitAir.textContent = "--%";
+      elPctLimitImpact.textContent = "--%";
+      elValLimitHeat.textContent = "--";
+      elValLimitAir.textContent = "--";
+      elValLimitImpact.textContent = "--";
+
+      elValLidarFront.innerHTML = `--`;
+      elRearLidarWrap.classList.remove("visible");
+
+      const emptyMsg = currentMode === "live" ? "Waiting for helmet..." : "No data";
+      elMotionSvg.innerHTML = `<text x="190" y="90" text-anchor="middle" fill="#7C8794" font-size="11">${emptyMsg}</text>`;
+      elEnvSvg.innerHTML = `<text x="240" y="80" text-anchor="middle" fill="#7C8794" font-size="11">${emptyMsg}</text>`;
+      elLidarSvg.innerHTML = `<text x="240" y="84" text-anchor="middle" fill="#7C8794" font-size="11">${emptyMsg}</text>`;
+
+      elAlertBanner.classList.remove("active");
+    }
+
+    /* ==========================================================================
+     * RENDERING: ALL FOUR CARDS & ALERT BANNER
+     * ========================================================================== */
+    function renderAll() {
+      if (history.length === 0) {
+        renderEmptyState();
+        return;
+      }
+
+      const latest = history[history.length - 1];
+      renderMotionCard(latest);
+      renderEnvironmentCard(latest);
+      renderSafetyLimitsCard(latest);
+      renderLidarCard(latest);
+      renderAlerts(latest);
+    }
+
+    // 1. MOTION & IMPACT CARD (14 Rounded Stacked Pill Bars)
+    function renderMotionCard(latest) {
+      const { ax, ay, az, accelMag, pitch, roll, gyroRate } = latest.imu;
+
+      elValAccelMag.innerHTML = accelMag !== null ? `${accelMag.toFixed(2)} <span style="font-size:11px;color:var(--muted)">g</span>` : "--";
+      elValAccelAxes.textContent =
+        ax !== null && ay !== null && az !== null
+          ? `ax ${ax.toFixed(2)} · ay ${ay.toFixed(2)} · az ${az.toFixed(2)}`
+          : "ax -- · ay -- · az --";
+
+      elValPitchRoll.innerHTML =
+        pitch !== null && roll !== null
+          ? `${pitch.toFixed(0)}° <span style="color:var(--muted)">/</span> ${roll.toFixed(0)}°`
+          : "-- / --";
+
+      elValGyroRate.innerHTML =
+        gyroRate !== null ? `${gyroRate.toFixed(1)} <span style="font-size:11px;color:var(--muted)">°/s</span>` : "--";
+
+      // Group history into up to 14 buckets (~4 samples each)
+      const buckets = [];
+      const slice = history.slice(-BUCKET_COUNT * BUCKET_SIZE);
+      for (let i = 0; i < BUCKET_COUNT; i++) {
+        const start = Math.max(0, slice.length - (BUCKET_COUNT - i) * BUCKET_SIZE);
+        const end = slice.length - (BUCKET_COUNT - 1 - i) * BUCKET_SIZE;
+        const group = end > start ? slice.slice(start, end) : [];
+        const mags = group.map((p) => p.imu.accelMag).filter((v) => v !== null);
+        if (mags.length > 0) {
+          const avg = mags.reduce((a, b) => a + b, 0) / mags.length;
+          const peak = Math.max(...mags);
+          buckets.push({ avg, delta: Math.max(0.04, peak - avg), peak });
+        } else {
+          buckets.push({ avg: 0, delta: 0, peak: 0 });
+        }
+      }
+
+      const W = 380;
+      const H = 170;
+      const padLeft = 24;
+      const padRight = 8;
+      const padTop = 12;
+      const padBot = 22;
+      const plotW = W - padLeft - padRight;
+      const plotH = H - padTop - padBot;
+      const maxG = Math.max(3.0, CONFIG.THRESHOLDS.IMPACT_G * 1.15, ...buckets.map((b) => b.peak));
+
+      let svg = "";
+      // Faint horizontal grid lines
+      const steps = [0, 1.0, 2.0, 3.0];
+      for (const s of steps) {
+        if (s > maxG) continue;
+        const y = padTop + plotH - (s / maxG) * plotH;
+        svg += `<line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${W - padRight}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,0.04)" stroke-width="1" />`;
+        svg += `<text x="0" y="${(y + 3).toFixed(1)}" fill="#7C8794" font-size="9" class="tabular">${s.toFixed(0)}g</text>`;
+      }
+
+      const slotW = plotW / BUCKET_COUNT;
+      const barW = Math.min(11, slotW * 0.46);
+      const r = barW / 2;
+
+      buckets.forEach((b, idx) => {
+        const cx = padLeft + idx * slotW + slotW / 2;
+        const x = cx - barW / 2;
+        const baseY = padTop + plotH;
+
+        if (b.avg > 0) {
+          const avgH = Math.max(barW, (b.avg / maxG) * plotH);
+          const peakH = Math.max(avgH + 3, ((b.avg + b.delta) / maxG) * plotH);
+
+          const peakY = baseY - peakH;
+          const avgY = baseY - avgH;
+
+          // Background track pill
+          svg += `<rect x="${x.toFixed(1)}" y="${padTop}" width="${barW}" height="${plotH}" rx="${r}" fill="rgba(255,255,255,0.025)" />`;
+
+          // Stacked Peak (Light Blue #87B0CA, or Danger Red if >= IMPACT_G)
+          const peakColor = b.peak >= CONFIG.THRESHOLDS.IMPACT_G ? "#E8685C" : "#87B0CA";
+          svg += `<rect x="${x.toFixed(1)}" y="${peakY.toFixed(1)}" width="${barW}" height="${peakH.toFixed(1)}" rx="${r}" fill="${peakColor}" />`;
+
+          // Stacked Average (Amber #F4B860)
+          svg += `<rect x="${x.toFixed(1)}" y="${avgY.toFixed(1)}" width="${barW}" height="${avgH.toFixed(1)}" rx="${r}" fill="#F4B860" />`;
+        } else {
+          svg += `<rect x="${x.toFixed(1)}" y="${padTop}" width="${barW}" height="${plotH}" rx="${r}" fill="rgba(255,255,255,0.02)" />`;
+        }
+
+        if (idx % 3 === 0 || idx === BUCKET_COUNT - 1) {
+          const secAgo = (BUCKET_COUNT - 1 - idx) * BUCKET_SIZE;
+          const lbl = secAgo === 0 ? "now" : `-${secAgo}s`;
+          svg += `<text x="${cx.toFixed(1)}" y="${H - 4}" text-anchor="middle" fill="#7C8794" font-size="9" class="tabular">${lbl}</text>`;
+        }
+      });
+
+      elMotionSvg.innerHTML = svg;
+    }
+
+    // 2. ENVIRONMENT CARD (Smooth Catmull-Rom Spline with Blue-to-Amber Gradient)
+    function renderEnvironmentCard(latest) {
+      const { temp, hum, pres, gas } = latest.env;
+
+      elMiniTemp.textContent = temp !== null ? `${temp.toFixed(1)}°C` : "--";
+      elMiniHum.textContent = hum !== null ? `${hum.toFixed(0)}%` : "--";
+      elMiniPres.textContent = pres !== null ? `${pres.toFixed(0)} hPa` : "--";
+      elMiniGas.textContent = gas !== null ? `${gas.toFixed(1)} kΩ` : "--";
+
+      const metaMap = {
+        temp: { unit: "°C", decimals: 1, val: temp },
+        hum: { unit: "%", decimals: 1, val: hum },
+        pres: { unit: "hPa", decimals: 1, val: pres },
+        gas: { unit: "kΩ", decimals: 1, val: gas }
+      };
+
+      const activeMeta = metaMap[selectedEnvSeries];
+      if (activeMeta.val !== null) {
+        elValEnvHero.innerHTML = `${activeMeta.val.toFixed(activeMeta.decimals)}<span class="unit">${activeMeta.unit}</span>`;
+      } else {
+        elValEnvHero.textContent = "--";
+      }
+
+      const seriesValues = history
+        .map((p) => p.env[selectedEnvSeries])
+        .filter((v) => v !== null);
+
+      const W = 480;
+      const H = 150;
+      const padL = 34;
+      const padR = 10;
+      const padT = 14;
+      const padB = 22;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+
+      if (seriesValues.length < 2) {
+        elEnvSvg.innerHTML = `<text x="240" y="78" text-anchor="middle" fill="#7C8794" font-size="11">Collecting ${selectedEnvSeries} samples...</text>`;
+        return;
+      }
+
+      let minV = Math.min(...seriesValues);
+      let maxV = Math.max(...seriesValues);
+      const span = Math.max(1.5, maxV - minV);
+      minV -= span * 0.18;
+      maxV += span * 0.18;
+
+      const pts = seriesValues.map((v, i) => {
+        const x = padL + (i / Math.max(1, seriesValues.length - 1)) * plotW;
+        const y = padT + plotH - ((v - minV) / (maxV - minV)) * plotH;
+        return [x, y];
+      });
+
+      const splinePath = buildSmoothSpline(pts);
+      const firstPt = pts[0];
+      const lastPt = pts[pts.length - 1];
+      const areaPath = `${splinePath} L ${lastPt[0].toFixed(1)} ${(padT + plotH).toFixed(1)} L ${firstPt[0].toFixed(1)} ${(padT + plotH).toFixed(1)} Z`;
+
+      let svg = `
+        <defs>
+          <linearGradient id="envStrokeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#4A7288" />
+            <stop offset="45%" stop-color="#87B0CA" />
+            <stop offset="100%" stop-color="#F4B860" />
+          </linearGradient>
+          <linearGradient id="envFillGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#87B0CA" stop-opacity="0.18" />
+            <stop offset="100%" stop-color="#22282e" stop-opacity="0.0" />
+          </linearGradient>
+        </defs>
+      `;
+
+      // 3 faint horizontal guide lines
+      for (let g = 0; g <= 2; g++) {
+        const ratio = g / 2;
+        const y = padT + ratio * plotH;
+        const val = maxV - ratio * (maxV - minV);
+        svg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,0.04)" stroke-width="1" />`;
+        svg += `<text x="0" y="${(y + 3).toFixed(1)}" fill="#7C8794" font-size="9" class="tabular">${val.toFixed(selectedEnvSeries === "pres" ? 0 : 1)}</text>`;
+      }
+
+      svg += `<path d="${areaPath}" fill="url(#envFillGrad)" />`;
+      svg += `<path d="${splinePath}" fill="none" stroke="url(#envStrokeGrad)" stroke-width="2.6" stroke-linecap="round" />`;
+      svg += `<circle cx="${lastPt[0].toFixed(1)}" cy="${lastPt[1].toFixed(1)}" r="4" fill="#F4B860" stroke="#22282e" stroke-width="1.5" />`;
+
+      // Time axis labels
+      svg += `<text x="${padL}" y="${H - 4}" fill="#7C8794" font-size="9" class="tabular">-60s</text>`;
+      svg += `<text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 4}" text-anchor="middle" fill="#7C8794" font-size="9" class="tabular">-30s</text>`;
+      svg += `<text x="${W - padR}" y="${H - 4}" text-anchor="end" fill="#7C8794" font-size="9" class="tabular">now</text>`;
+
+      elEnvSvg.innerHTML = svg;
+    }
+
+    // 3. SAFETY LIMITS CARD (3 Concentric Rings + Right Legend)
+    function renderSafetyLimitsCard(latest) {
+      const { TEMP_MAX, GAS_CLEAN_KOHM, GAS_BAD_KOHM, IMPACT_G } = CONFIG.THRESHOLDS;
+
+      elOfLimitHeat.textContent = `of ${TEMP_MAX} °C`;
+      elOfLimitAir.textContent = `clean ≥ ${GAS_CLEAN_KOHM} kΩ`;
+      elOfLimitImpact.textContent = `of ${IMPACT_G} g`;
+
+      // 1. Heat ratio: temp / TEMP_MAX
+      const temp = latest.env.temp;
+      const heatRatio = temp !== null ? Math.max(0, Math.min(1, temp / TEMP_MAX)) : 0;
+
+      // 2. Air ratio from gas resistance (lower resistance = worse air)
+      const gas = latest.env.gas;
+      let airRatio = 0;
+      if (gas !== null) {
+        const span = Math.max(1, GAS_CLEAN_KOHM - GAS_BAD_KOHM);
+        airRatio = Math.max(0, Math.min(1, (GAS_CLEAN_KOHM - gas) / span));
+      }
+
+      // 3. Impact ratio: peak |a| over last 10s / IMPACT_G
+      const recent10s = history.slice(-10);
+      const mags10s = recent10s.map((p) => p.imu.accelMag).filter((v) => v !== null);
+      const peak10s = mags10s.length > 0 ? Math.max(...mags10s) : null;
+      const impactRatio = peak10s !== null ? Math.max(0, Math.min(1, peak10s / IMPACT_G)) : 0;
+
+      updateRing(elRingHeat, 490.09, heatRatio, "#F4B860", elDotLimitHeat, "amber");
+      updateRing(elRingAir, 364.42, airRatio, "#87B0CA", elDotLimitAir, "light-blue");
+      updateRing(elRingImpact, 238.76, impactRatio, "#4A7288", elDotLimitImpact, "steel-blue");
+
+      const maxPct = Math.round(Math.max(heatRatio, airRatio, impactRatio) * 100);
+      elRingCenterPct.textContent = `${maxPct}%`;
+      elRingCenterPct.setAttribute("fill", maxPct > 85 ? "#E8685C" : "#E9EEF3");
+
+      elPctLimitHeat.textContent = temp !== null ? `${Math.round(heatRatio * 100)}%` : "--%";
+      elValLimitHeat.textContent = temp !== null ? `${temp.toFixed(1)} °C` : "--";
+
+      elPctLimitAir.textContent = gas !== null ? `${Math.round(airRatio * 100)}%` : "--%";
+      elValLimitAir.textContent = gas !== null ? `${gas.toFixed(1)} kΩ` : "--";
+
+      elPctLimitImpact.textContent = peak10s !== null ? `${Math.round(impactRatio * 100)}%` : "--%";
+      elValLimitImpact.textContent = peak10s !== null ? `${peak10s.toFixed(2)} g` : "--";
+    }
+
+    function updateRing(circleEl, circumference, ratio, baseColor, dotEl, baseDotClass) {
+      const offset = circumference * (1 - ratio);
+      const isDanger = ratio > 0.85;
+      circleEl.style.strokeDashoffset = offset.toFixed(2);
+      circleEl.style.stroke = isDanger ? "#E8685C" : baseColor;
+      dotEl.className = `dot ${isDanger ? "danger" : baseDotClass}`;
+    }
+
+    // 4. PROXIMITY (LiDAR) CARD (Layered Area Chart + Min/Avg Vertical Markers)
+    function renderLidarCard(latest) {
+      const { front, rear } = latest.lidar;
+      const { WARN_CM, DANGER_CM } = CONFIG.THRESHOLDS;
+
+      if (front !== null) {
+        const frontColor = front < DANGER_CM ? "color:var(--danger)" : front < WARN_CM ? "color:var(--amber)" : "";
+        elValLidarFront.innerHTML = `<span style="${frontColor}">${Math.round(front)}</span><span class="unit">cm</span>`;
+      } else {
+        elValLidarFront.textContent = "--";
+      }
+
+      if (rear !== null) {
+        elRearLidarWrap.classList.add("visible");
+        elValLidarRear.textContent = Math.round(rear);
+      } else {
+        elRearLidarWrap.classList.remove("visible");
+      }
+
+      const frontSeries = history
+        .map((p, idx) => ({ val: p.lidar.front, idx }))
+        .filter((item) => item.val !== null);
+
+      const W = 480;
+      const H = 158;
+      const padL = 28;
+      const padR = 12;
+      const padT = 18;
+      const padB = 22;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+
+      if (frontSeries.length < 2) {
+        elLidarSvg.innerHTML = `<text x="240" y="84" text-anchor="middle" fill="#7C8794" font-size="11">Collecting LiDAR range samples...</text>`;
+        return;
+      }
+
+      const vals = frontSeries.map((d) => d.val);
+      const maxDist = Math.max(240, WARN_CM * 1.5, ...vals);
+      const minDist = Math.min(...vals);
+      const avgDist = vals.reduce((a, b) => a + b, 0) / vals.length;
+
+      // Find index of Min distance and index closest to Avg distance (separated so markers don't overlap)
+      let minIdx = 0;
+      for (let i = 1; i < frontSeries.length; i++) {
+        if (frontSeries[i].val < frontSeries[minIdx].val) minIdx = i;
+      }
+
+      let avgIdx = Math.floor(frontSeries.length * 0.32);
+      let bestDiff = Infinity;
+      for (let i = 0; i < frontSeries.length; i++) {
+        if (Math.abs(i - minIdx) < Math.max(3, frontSeries.length * 0.18)) continue;
+        const diff = Math.abs(frontSeries[i].val - avgDist);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          avgIdx = i;
+        }
+      }
+
+      const pts = frontSeries.map((d, i) => {
+        const x = padL + (i / Math.max(1, frontSeries.length - 1)) * plotW;
+        const y = padT + plotH - (Math.min(maxDist, Math.max(0, d.val)) / maxDist) * plotH;
+        return [x, y];
+      });
+
+      // Secondary subtle background wave for layered stream look matching the reference
+      const backPts = pts.map(([x, y], i) => {
+        const wave = Math.sin(i * 0.35) * 8;
+        return [x, Math.min(padT + plotH - 4, Math.max(padT + 6, y + 12 + wave))];
+      });
+
+      const mainSpline = buildSmoothSpline(pts);
+      const backSpline = buildSmoothSpline(backPts);
+      const baseLineY = (padT + plotH).toFixed(1);
+      const mainArea = `${mainSpline} L ${pts[pts.length - 1][0].toFixed(1)} ${baseLineY} L ${pts[0][0].toFixed(1)} ${baseLineY} Z`;
+      const backArea = `${backSpline} L ${backPts[backPts.length - 1][0].toFixed(1)} ${baseLineY} L ${backPts[0][0].toFixed(1)} ${baseLineY} Z`;
+
+      const warnY = padT + plotH - (WARN_CM / maxDist) * plotH;
+
+      let svg = `
+        <defs>
+          <linearGradient id="lidarFrontGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#87B0CA" stop-opacity="0.38" />
+            <stop offset="55%" stop-color="#4A7288" stop-opacity="0.28" />
+            <stop offset="100%" stop-color="#F4B860" stop-opacity="0.18" />
+          </linearGradient>
+          <linearGradient id="lidarBackGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#4A7288" stop-opacity="0.22" />
+            <stop offset="100%" stop-color="#22282e" stop-opacity="0.02" />
+          </linearGradient>
+        </defs>
+      `;
+
+      // Layered background stream & primary stream
+      svg += `<path d="${backArea}" fill="url(#lidarBackGrad)" />`;
+      svg += `<path d="${mainArea}" fill="url(#lidarFrontGrad)" />`;
+      svg += `<path d="${mainSpline}" fill="none" stroke="#87B0CA" stroke-width="2" />`;
+
+      // Dashed horizontal line at WARN_CM
+      if (warnY >= padT && warnY <= padT + plotH) {
+        svg += `<line x1="${padL}" y1="${warnY.toFixed(1)}" x2="${W - padR}" y2="${warnY.toFixed(1)}" stroke="#F4B860" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="4 4" />`;
+        svg += `<text x="${W - padR - 2}" y="${(warnY - 4).toFixed(1)}" text-anchor="end" fill="#F4B860" font-size="8.5" class="tabular">Warn ${WARN_CM}cm</text>`;
+      }
+
+      // Vertical Marker 1: Window Min Distance
+      const minPt = pts[minIdx];
+      const minColor = minDist < DANGER_CM ? "#E8685C" : "#F4B860";
+      svg += renderVerticalCalloutMarker(minPt[0], minPt[1], padT + plotH, `Min ${Math.round(minDist)}`, minColor);
+
+      // Vertical Marker 2: Window Avg Distance
+      const avgPt = pts[avgIdx];
+      svg += renderVerticalCalloutMarker(avgPt[0], avgPt[1], padT + plotH, `Avg ${Math.round(avgDist)}`, "#87B0CA");
+
+      // Axis ticks
+      svg += `<text x="0" y="${(padT + 6).toFixed(1)}" fill="#7C8794" font-size="9" class="tabular">${Math.round(maxDist)}</text>`;
+      svg += `<text x="0" y="${baseLineY}" fill="#7C8794" font-size="9" class="tabular">0</text>`;
+      svg += `<text x="${padL}" y="${H - 4}" fill="#7C8794" font-size="9" class="tabular">-60s</text>`;
+      svg += `<text x="${W - padR}" y="${H - 4}" text-anchor="end" fill="#7C8794" font-size="9" class="tabular">now</text>`;
+
+      elLidarSvg.innerHTML = svg;
+    }
+
+    function renderVerticalCalloutMarker(x, y, bottomY, labelText, accentColor) {
+      const clampedX = Math.max(54, Math.min(440, x));
+      const badgeY = Math.max(14, y - 16);
+      return `
+        <g>
+          <line x1="${x.toFixed(1)}" y1="${badgeY + 8}" x2="${x.toFixed(1)}" y2="${bottomY.toFixed(1)}" stroke="rgba(233,238,243,0.45)" stroke-width="1" />
+          <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.5" fill="${accentColor}" stroke="#22282e" stroke-width="1.5" />
+          <rect x="${(clampedX - 26).toFixed(1)}" y="${(badgeY - 9).toFixed(1)}" width="52" height="15" rx="7.5" fill="#1a1e23" stroke="${accentColor}" stroke-width="1" />
+          <text x="${clampedX.toFixed(1)}" y="${(badgeY + 1.5).toFixed(1)}" text-anchor="middle" fill="#E9EEF3" font-size="8.5" font-weight="600" class="tabular">${labelText}</text>
+        </g>
+      `;
+    }
+
+    // Smooth SVG cubic Bezier spline helper
+    function buildSmoothSpline(points) {
+      if (points.length === 0) return "";
+      if (points.length === 1) return `M ${points[0][0].toFixed(1)} ${points[0][1].toFixed(1)}`;
+      let d = `M ${points[0][0].toFixed(1)} ${points[0][1].toFixed(1)}`;
+      for (let i = 0; i < points.length - 1; i++) {
+        const p0 = points[i === 0 ? 0 : i - 1];
+        const p1 = points[i];
+        const p2 = points[i + 1];
+        const p3 = points[i + 2 < points.length ? i + 2 : i + 1];
+
+        const cp1x = p1[0] + (p2[0] - p0[0]) / 6;
+        const cp1y = p1[1] + (p2[1] - p0[1]) / 6;
+        const cp2x = p2[0] - (p3[0] - p1[0]) / 6;
+        const cp2y = p2[1] - (p3[1] - p1[1]) / 6;
+
+        d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+      }
+      return d;
+    }
+
+    /* ==========================================================================
+     * CLIENT-SIDE ALERT EVALUATION (Auto-clears when condition ends)
+     * ========================================================================== */
+    function renderAlerts(latest) {
+      const T = CONFIG.THRESHOLDS;
+      const activeAlerts = [];
+
+      // 1. Impact (|a| >= IMPACT_G)
+      if (latest.imu.accelMag !== null && latest.imu.accelMag >= T.IMPACT_G) {
+        activeAlerts.push(`Impact spike (${latest.imu.accelMag.toFixed(2)} g ≥ ${T.IMPACT_G} g)`);
+      }
+
+      // 2. Possible fall (|pitch| or |roll| > TILT_DEG for 3 s)
+      if (tiltExceedStartMs !== null && latest.ts - tiltExceedStartMs >= T.TILT_SECONDS * 1000) {
+        const p = Math.abs(latest.imu.pitch || 0).toFixed(0);
+        const r = Math.abs(latest.imu.roll || 0).toFixed(0);
+        activeAlerts.push(`Possible fall — tilt sustained ≥${T.TILT_SECONDS}s (${p}° / ${r}°)`);
+      }
+
+      // 3. Obstacle too close (front < DANGER_CM)
+      if (latest.lidar.front !== null && latest.lidar.front < T.DANGER_CM) {
+        activeAlerts.push(`Obstacle too close (${Math.round(latest.lidar.front)} cm < ${T.DANGER_CM} cm)`);
+      }
+
+      // 4. Heat (temp > TEMP_MAX)
+      if (latest.env.temp !== null && latest.env.temp > T.TEMP_MAX) {
+        activeAlerts.push(`High heat (${latest.env.temp.toFixed(1)} °C > ${T.TEMP_MAX} °C)`);
+      }
+
+      // 5. Bad air (gas <= GAS_BAD_KOHM)
+      if (latest.env.gas !== null && latest.env.gas <= T.GAS_BAD_KOHM) {
+        activeAlerts.push(`Bad air quality (${latest.env.gas.toFixed(1)} kΩ ≤ ${T.GAS_BAD_KOHM} kΩ)`);
+      }
+
+      if (activeAlerts.length > 0) {
+        elAlertBanner.classList.add("active");
+        elAlertText.textContent = activeAlerts.join("  ·  ");
+        elAlertTime.textContent = new Date(latest.ts).toLocaleTimeString();
+      } else {
+        elAlertBanner.classList.remove("active");
+        elAlertText.textContent = "";
+      }
+    }
+
+    /* ==========================================================================
+     * DATA MODES: DEMO GENERATOR vs LIVE FIREBASE RTDB
+     * ========================================================================== */
+    let demoTick = 0;
+    let demoEventType = null;
+    let demoEventRemaining = 0;
+
+    function generateSyntheticSample(tickIndex, timestampMs, allowAnomalies) {
+      // Smooth sine & random walk baseline
+      let ax = Math.sin(tickIndex * 0.25) * 0.08 + (Math.random() - 0.5) * 0.05;
+      let ay = Math.cos(tickIndex * 0.22) * 0.07 + (Math.random() - 0.5) * 0.05;
+      let az = 0.98 + Math.sin(tickIndex * 0.4) * 0.06 + (Math.random() - 0.5) * 0.04;
+      let gx = Math.sin(tickIndex * 0.3) * 6.5 + (Math.random() - 0.5) * 2.5;
+      let gy = Math.cos(tickIndex * 0.27) * 5.2 + (Math.random() - 0.5) * 2.2;
+      let gz = Math.sin(tickIndex * 0.15) * 3.1 + (Math.random() - 0.5) * 1.5;
+
+      let temp = 28.4 + Math.sin(tickIndex * 0.06) * 1.4 + (Math.random() - 0.5) * 0.2;
+      let hum = 53.0 + Math.cos(tickIndex * 0.05) * 3.2 + (Math.random() - 0.5) * 0.4;
+      let pres = 1008.4 + Math.sin(tickIndex * 0.03) * 0.8 + (Math.random() - 0.5) * 0.15;
+      let gas = 86.0 + Math.sin(tickIndex * 0.08) * 9.5 + (Math.random() - 0.5) * 1.8;
+
+      let front = 152 + Math.sin(tickIndex * 0.14) * 38 + (Math.random() - 0.5) * 6;
+      let rear = 215 + Math.cos(tickIndex * 0.1) * 22 + (Math.random() - 0.5) * 5;
+
+      // Every ~25 seconds in live demo ticks, inject a short showcase event
+      if (allowAnomalies) {
+        if (demoEventRemaining <= 0 && tickIndex > 0 && tickIndex % 25 === 0) {
+          const events = ["impact", "obstacle", "gas", "heat"];
+          demoEventType = events[Math.floor((tickIndex / 25) % events.length)];
+          demoEventRemaining = 4; // Lasts 4 seconds then auto-recovers
+        }
+
+        if (demoEventRemaining > 0) {
+          demoEventRemaining--;
+          if (demoEventType === "impact") {
+            ax = 1.45 + Math.random() * 0.35;
+            ay = -1.25 - Math.random() * 0.25;
+            az = 1.92 + Math.random() * 0.3;
+            gx = 95 + Math.random() * 30;
+          } else if (demoEventType === "obstacle") {
+            front = 34 + Math.random() * 10;
+          } else if (demoEventType === "gas") {
+            gas = 18.5 + Math.random() * 4.0;
+          } else if (demoEventType === "heat") {
+            temp = 39.2 + Math.random() * 1.1;
+          }
+        }
+      }
+
+      return parsePacket(
+        {
+          imu: { ax, ay, az, gx, gy, gz },
+          env: { temp, hum, pres, gas },
+          lidar: { front, rear }
+        },
+        timestampMs
+      );
+    }
+
+    function stopActiveSources() {
+      if (demoTimerId !== null) {
+        clearInterval(demoTimerId);
+        demoTimerId = null;
+      }
+      if (watchdogTimerId !== null) {
+        clearInterval(watchdogTimerId);
+        watchdogTimerId = null;
+      }
+      if (typeof firebaseUnsubscribe === "function") {
+        try {
+          firebaseUnsubscribe();
+        } catch (_e) {}
+        firebaseUnsubscribe = null;
+      }
+    }
+
+    function startDemoMode() {
+      stopActiveSources();
+      clearBuffers();
+
+      currentMode = "demo";
+      elBtnDemo.classList.add("active");
+      elBtnDemo.setAttribute("aria-pressed", "true");
+      elBtnLive.classList.remove("active");
+      elBtnLive.setAttribute("aria-pressed", "false");
+      elDemoBadge.classList.add("visible");
+      setConnectionStatus("demo", "Demo");
+
+      // Prefill ~60 s of smooth history so charts are immediately populated
+      const now = Date.now();
+      demoTick = 0;
+      demoEventRemaining = 0;
+      for (let i = MAX_POINTS - 1; i >= 0; i--) {
+        demoTick++;
+        const ts = now - i * 1000;
+        const pkt = generateSyntheticSample(demoTick, ts, i < 12);
+        history.push(pkt);
+      }
+      renderAll();
+
+      // 1 Hz Demo loop
+      demoTimerId = setInterval(() => {
+        demoTick++;
+        const pkt = generateSyntheticSample(demoTick, Date.now(), true);
+        pushPacket(pkt);
+      }, 1000);
+    }
+
+    async function startLiveMode() {
+      stopActiveSources();
+      clearBuffers();
+
+      currentMode = "live";
+      elBtnLive.classList.add("active");
+      elBtnLive.setAttribute("aria-pressed", "true");
+      elBtnDemo.classList.remove("active");
+      elBtnDemo.setAttribute("aria-pressed", "false");
+      elDemoBadge.classList.remove("visible");
+
+      setConnectionStatus("waiting", "Waiting for helmet...");
+      renderEmptyState();
+
+      // Local 5-second watchdog for "No signal"
+      watchdogTimerId = setInterval(() => {
+        if (currentMode !== "live") return;
+        if (lastPacketLocalMs > 0 && Date.now() - lastPacketLocalMs > CONFIG.NO_SIGNAL_TIMEOUT_MS) {
+          setConnectionStatus("nosignal", "No signal");
+        }
+      }, 1000);
+
+      // Guard if user hasn't replaced placeholder Firebase config yet
+      const cfg = CONFIG.firebaseConfig || {};
+      if (!cfg.databaseURL || cfg.databaseURL.includes("your-project-id") || cfg.apiKey === "YOUR_FIREBASE_API_KEY") {
+        return;
+      }
+
+      try {
+        const appUrl = "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+        const dbUrl = "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+        const [{ initializeApp, getApps }, { getDatabase, ref, onValue }] = await Promise.all([
+          import(/* @vite-ignore */ appUrl),
+          import(/* @vite-ignore */ dbUrl)
+        ]);
+
+        if (currentMode !== "live") return;
+
+        const app = getApps().length ? getApps()[0] : initializeApp(cfg);
+        firebaseDbInstance = getDatabase(app);
+        const liveRef = ref(firebaseDbInstance, CONFIG.DB_PATH);
+
+        firebaseUnsubscribe = onValue(
+          liveRef,
+          (snapshot) => {
+            if (currentMode !== "live") return;
+            const val = snapshot.val();
+            if (!val) {
+              setConnectionStatus("waiting", "Waiting for helmet...");
+              return;
+            }
+            lastPacketLocalMs = Date.now();
+            setConnectionStatus("connected", "Live - connected");
+            const pkt = parsePacket(val, lastPacketLocalMs);
+            pushPacket(pkt);
+          },
+          () => {
+            if (currentMode === "live") {
+              setConnectionStatus("nosignal", "No signal");
+            }
+          }
+        );
+      } catch (_err) {
+        if (currentMode === "live") {
+          setConnectionStatus("waiting", "Waiting for helmet...");
+        }
+      }
+    }
+
+    /* ==========================================================================
+     * READER VIEW BUILDER (All 10 Sections Populated from CONFIG)
+     * ========================================================================== */
+    function buildReaderView() {
+      const C = CONFIG.READER_CONTENT;
+      const T = CONFIG.THRESHOLDS;
+
+      const sections = [
+        { id: "sec-title", title: "1. Project Identity" },
+        { id: "sec-overview", title: "2. Overview & Problem" },
+        { id: "sec-features", title: "3. Key Features" },
+        { id: "sec-hardware", title: "4. Hardware Sensors" },
+        { id: "sec-arch", title: "5. System Architecture" },
+        { id: "sec-alerts", title: "6. Alert Thresholds" },
+        { id: "sec-usage", title: "7. Dashboard Guide" },
+        { id: "sec-stack", title: "8. Tech Stack" },
+        { id: "sec-future", title: "9. Future Scope" },
+        { id: "sec-credits", title: "10. Team & Credits" }
+      ];
+
+      document.getElementById("readerTocList").innerHTML = sections
+        .map((s) => `<li><a href="#${s.id}" data-toc-link="${s.id}">${s.title}</a></li>`)
+        .join("");
+
+      const hwCardsHtml = C.hardware
+        .map(
+          (h) => `
+          <div class="hw-card">
+            <div class="hw-card-title">${h.name}</div>
+            <div class="hw-card-sub">${h.role}</div>
+            <div class="hw-card-desc">${h.desc}</div>
+          </div>
+        `
+        )
+        .join("");
+
+      document.getElementById("readerContentRoot").innerHTML = `
+        <!-- 1. Title + One-Line Tagline -->
+        <section class="reader-section" id="sec-title">
+          <div class="reader-kicker">IoT Wearable Telemetry Specification</div>
+          <h2 class="reader-h1">${CONFIG.PROJECT_NAME}</h2>
+          <p class="reader-tagline">${C.tagline}</p>
+        </section>
+
+        <!-- 2. Overview and Problem -->
+        <section class="reader-section" id="sec-overview">
+          <h3 class="reader-h2"><span class="sec-num">02</span> Overview &amp; Problem Statement</h3>
+          ${C.overview.map((p) => `<p class="reader-p">${p}</p>`).join("")}
+        </section>
+
+        <!-- 3. Key Features -->
+        <section class="reader-section" id="sec-features">
+          <h3 class="reader-h2"><span class="sec-num">03</span> Key Features</h3>
+          <ul class="reader-list">
+            ${C.features.map((f) => `<li>${f}</li>`).join("")}
+          </ul>
+        </section>
+
+        <!-- 4. Hardware -->
+        <section class="reader-section" id="sec-hardware">
+          <h3 class="reader-h2"><span class="sec-num">04</span> Hardware Architecture</h3>
+          <p class="reader-p">Each sensor module aboard the helmet addresses a distinct class of occupational hazard:</p>
+          <div class="hw-grid">${hwCardsHtml}</div>
+        </section>
+
+        <!-- 5. System Architecture SVG -->
+        <section class="reader-section" id="sec-arch">
+          <h3 class="reader-h2"><span class="sec-num">05</span> System Architecture Pipeline</h3>
+          <p class="reader-p">End-to-end telemetry flow from physical transducers to real-time browser visualization at ~1 Hz:</p>
+          <div class="arch-diagram-wrap">
+            <svg viewBox="0 0 660 120" width="100%" height="120" role="img" aria-label="Architecture diagram: Sensors to ESP32-S3 to Wi-Fi to Firebase RTDB to Dashboard">
+              <defs>
+                <marker id="arrowHead" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 8 5 L 0 9 z" fill="#F4B860" />
+                </marker>
+              </defs>
+              <!-- Node 1: Sensors -->
+              <rect x="8" y="22" width="112" height="76" rx="8" fill="#2b333b" stroke="rgba(255,255,255,0.12)" />
+              <text x="64" y="47" text-anchor="middle" fill="#F4B860" font-size="11" font-weight="600">Sensors</text>
+              <text x="64" y="63" text-anchor="middle" fill="#7C8794" font-size="9">MPU6500 · BME688</text>
+              <text x="64" y="77" text-anchor="middle" fill="#7C8794" font-size="9">LiDAR (I2C/UART)</text>
+
+              <line x1="120" y1="60" x2="146" y2="60" stroke="#F4B860" stroke-width="1.5" marker-end="url(#arrowHead)" />
+
+              <!-- Node 2: ESP32-S3 -->
+              <rect x="150" y="22" width="110" height="76" rx="8" fill="#2b333b" stroke="rgba(255,255,255,0.12)" />
+              <text x="205" y="47" text-anchor="middle" fill="#87B0CA" font-size="11" font-weight="600">ESP32-S3</text>
+              <text x="205" y="63" text-anchor="middle" fill="#7C8794" font-size="9">1 Hz JSON Frame</text>
+              <text x="205" y="77" text-anchor="middle" fill="#7C8794" font-size="9">Pitch/Roll Math</text>
+
+              <line x1="260" y1="60" x2="286" y2="60" stroke="#F4B860" stroke-width="1.5" marker-end="url(#arrowHead)" />
+
+              <!-- Node 3: Wi-Fi -->
+              <rect x="290" y="22" width="96" height="76" rx="8" fill="#2b333b" stroke="rgba(255,255,255,0.12)" />
+              <text x="338" y="49" text-anchor="middle" fill="#E9EEF3" font-size="11" font-weight="600">Wi-Fi WLAN</text>
+              <text x="338" y="66" text-anchor="middle" fill="#7C8794" font-size="9">2.4 GHz TLS</text>
+
+              <line x1="386" y1="60" x2="412" y2="60" stroke="#F4B860" stroke-width="1.5" marker-end="url(#arrowHead)" />
+
+              <!-- Node 4: Firebase RTDB -->
+              <rect x="416" y="22" width="112" height="76" rx="8" fill="#2b333b" stroke="rgba(255,255,255,0.12)" />
+              <text x="472" y="47" text-anchor="middle" fill="#F4B860" font-size="11" font-weight="600">Firebase RTDB</text>
+              <text x="472" y="63" text-anchor="middle" fill="#7C8794" font-size="9">/${CONFIG.DB_PATH}</text>
+              <text x="472" y="77" text-anchor="middle" fill="#7C8794" font-size="9">onValue() Stream</text>
+
+              <line x1="528" y1="60" x2="554" y2="60" stroke="#F4B860" stroke-width="1.5" marker-end="url(#arrowHead)" />
+
+              <!-- Node 5: Dashboard -->
+              <rect x="558" y="22" width="94" height="76" rx="8" fill="#2b333b" stroke="rgba(135,176,202,0.4)" />
+              <text x="605" y="47" text-anchor="middle" fill="#87B0CA" font-size="11" font-weight="600">This Console</text>
+              <text x="605" y="63" text-anchor="middle" fill="#7C8794" font-size="9">2x2 SVG Grid</text>
+              <text x="605" y="77" text-anchor="middle" fill="#7C8794" font-size="9">Live Alerts</text>
+            </svg>
+          </div>
+        </section>
+
+        <!-- 6. How Alerts Work (Table read dynamically from CONFIG) -->
+        <section class="reader-section" id="sec-alerts">
+          <h3 class="reader-h2"><span class="sec-num">06</span> How Safety Alerts Work</h3>
+          <p class="reader-p">Alerts are computed client-side on every incoming packet against the thresholds defined in the top <code>CONFIG</code> block and auto-clear as soon as readings return to safe bounds:</p>
+          <table class="threshold-table">
+            <thead>
+              <tr>
+                <th>Hazard Condition</th>
+                <th>Sensor Source</th>
+                <th>Configured Threshold</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Impact Spike</td>
+                <td>MPU6500 Accel Magnitude |a|</td>
+                <td class="val-col">&ge; ${T.IMPACT_G} g</td>
+              </tr>
+              <tr>
+                <td>Possible Fall (Sustained Tilt)</td>
+                <td>MPU6500 Pitch or Roll</td>
+                <td class="val-col">&gt; ${T.TILT_DEG}&deg; for ${T.TILT_SECONDS} s</td>
+              </tr>
+              <tr>
+                <td>Obstacle Too Close</td>
+                <td>Front LiDAR Distance</td>
+                <td class="val-col">&lt; ${T.DANGER_CM} cm (Warn &lt; ${T.WARN_CM} cm)</td>
+              </tr>
+              <tr>
+                <td>Thermal Overload (Heat)</td>
+                <td>BME688 Ambient Temperature</td>
+                <td class="val-col">&gt; ${T.TEMP_MAX} &deg;C</td>
+              </tr>
+              <tr>
+                <td>Bad Air Quality (VOC / Gas)</td>
+                <td>BME688 Gas Resistance</td>
+                <td class="val-col">&le; ${T.GAS_BAD_KOHM} k&Omega; (Clean &ge; ${T.GAS_CLEAN_KOHM} k&Omega;)</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <!-- 7. How to Use the Dashboard -->
+        <section class="reader-section" id="sec-usage">
+          <h3 class="reader-h2"><span class="sec-num">07</span> How to Use the Dashboard</h3>
+          <ul class="reader-list">
+            ${C.usage.map((u) => `<li>${u}</li>`).join("")}
+          </ul>
+        </section>
+
+        <!-- 8. Tech Stack -->
+        <section class="reader-section" id="sec-stack">
+          <h3 class="reader-h2"><span class="sec-num">08</span> Technology Stack</h3>
+          <ul class="reader-list">
+            ${C.techStack.map((t) => `<li>${t}</li>`).join("")}
+          </ul>
+        </section>
+
+        <!-- 9. Future Scope -->
+        <section class="reader-section" id="sec-future">
+          <h3 class="reader-h2"><span class="sec-num">09</span> Future Scope</h3>
+          <ul class="reader-list">
+            ${C.futureScope.map((f) => `<li>${f}</li>`).join("")}
+          </ul>
+        </section>
+
+        <!-- 10. Team / Credits / Links -->
+        <section class="reader-section" id="sec-credits">
+          <h3 class="reader-h2"><span class="sec-num">10</span> Team, Credits &amp; Links</h3>
+          <p class="reader-p"><strong>Institution:</strong> ${C.teamCredits.institution}</p>
+          <p class="reader-p"><strong>Project Team:</strong> ${C.teamCredits.members}</p>
+          <p class="reader-p"><strong>Advisor:</strong> ${C.teamCredits.advisor}</p>
+          <p class="reader-p"><strong>Repository / Documentation:</strong> ${C.teamCredits.repoLink}</p>
+        </section>
+      `;
+
+      // Smooth TOC section scroll without breaking #reader hash
+      document.querySelectorAll("[data-toc-link]").forEach((link) => {
+        link.addEventListener("click", (e) => {
+          e.preventDefault();
+          const targetId = link.getAttribute("data-toc-link");
+          const el = document.getElementById(targetId);
+          if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      });
+    }
+
+    /* ==========================================================================
+     * VIEW ROUTER (#console <-> #reader) & EVENT BINDINGS
+     * ========================================================================== */
+    let currentView = "console"; // "console" | "reader"
+
+    function setView(view, updateHash = true) {
+      currentView = view === "reader" ? "reader" : "console";
+      if (currentView === "reader") {
+        elConsoleView.hidden = true;
+        elReaderView.hidden = false;
+        elAppShell.classList.remove("console-active");
+        elSwapLabel.textContent = "Reader → Console";
+      } else {
+        elReaderView.hidden = true;
+        elConsoleView.hidden = false;
+        elAppShell.classList.add("console-active");
+        elSwapLabel.textContent = "Console / Reader";
+        renderAll();
+      }
+      if (updateHash) {
+        try {
+          history.replaceState(null, "", `#${currentView}`);
+        } catch (_e) {
+          window.location.hash = currentView;
+        }
+      }
+    }
+
+    // Event Listeners
+    elBtnLive.addEventListener("click", () => {
+      if (currentMode !== "live") startLiveMode();
+    });
+
+    elBtnDemo.addEventListener("click", () => {
+      if (currentMode !== "demo") startDemoMode();
+    });
+
+    elBtnSwap.addEventListener("click", () => {
+      setView(currentView === "console" ? "reader" : "console", true);
+    });
+
+    envTabButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectedEnvSeries = btn.getAttribute("data-series") || "temp";
+        envTabButtons.forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle("active", active);
+          b.setAttribute("aria-selected", active ? "true" : "false");
+        });
+        if (history.length > 0) {
+          renderEnvironmentCard(history[history.length - 1]);
+        }
+      });
+    });
+
+    window.addEventListener("hashchange", () => {
+      const h = window.location.hash.replace("#", "").toLowerCase();
+      if (h === "reader" || h === "console") {
+        setView(h, false);
+      }
+    });
+
+    /* ==========================================================================
+     * INITIALIZATION
+     * ========================================================================== */
+    elProjectTitle.textContent = CONFIG.PROJECT_NAME;
+    buildReaderView();
+
+    const initialHash = window.location.hash.replace("#", "").toLowerCase();
+    setView(initialHash === "reader" ? "reader" : "console", true);
+
+    if (currentMode === "live") {
+      startLiveMode();
+    } else {
+      startDemoMode();
+    }
+  </script>
+</body>
+</html>
