@@ -1148,22 +1148,25 @@
     /* ==========================================================================
      * CONFIG BLOCK — Edit Firebase keys, RTDB path, alert thresholds & copy here
      * ========================================================================== */
+    const _env = (typeof import.meta !== "undefined" && import.meta.env) ? import.meta.env : {};
+
     const CONFIG = {
       PROJECT_NAME: "Smart Safety Helmet",
       DEFAULT_MODE: "demo", // "demo" or "live"
-      DB_PATH: "helmet/live",
+      DB_PATH: _env.VITE_FIREBASE_DB_PATH || "helmet/live",
+      DATABASE_SECRET: _env.VITE_FIREBASE_DATABASE_SECRET || "", // Optional RTDB secret token (?auth=...)
       NO_SIGNAL_TIMEOUT_MS: 5000, // 5 s local receive timeout
 
       // Firebase project configuration for Live Mode
       firebaseConfig: {
-        apiKey: "AIzaSyCXr9G2a4FDLwcMV88-zVPyAY8LJXh41Ls",
-        authDomain: "shivang-55a8d.firebaseapp.com",
-        databaseURL: "https://shivang-55a8d-default-rtdb.firebaseio.com",
-        projectId: "shivang-55a8d",
-        storageBucket: "shivang-55a8d.firebasestorage.app",
-        messagingSenderId: "74411154357",
-        appId: "1:74411154357:web:985f454b078b35be8557fc",
-        measurementId: "G-BG33W3H2V1"
+        apiKey: _env.VITE_FIREBASE_API_KEY || "AIzaSyCXr9G2a4FDLwcMV88-zVPyAY8LJXh41Ls",
+        authDomain: _env.VITE_FIREBASE_AUTH_DOMAIN || "shivang-55a8d.firebaseapp.com",
+        databaseURL: _env.VITE_FIREBASE_DATABASE_URL || "https://shivang-55a8d-default-rtdb.firebaseio.com",
+        projectId: _env.VITE_FIREBASE_PROJECT_ID || "shivang-55a8d",
+        storageBucket: _env.VITE_FIREBASE_STORAGE_BUCKET || "shivang-55a8d.firebasestorage.app",
+        messagingSenderId: _env.VITE_FIREBASE_MESSAGING_SENDER_ID || "74411154357",
+        appId: _env.VITE_FIREBASE_APP_ID || "1:74411154357:web:985f454b078b35be8557fc",
+        measurementId: _env.VITE_FIREBASE_MEASUREMENT_ID || "G-BG33W3H2V1"
       },
 
       // Client-side Safety Alert & Ring Thresholds
@@ -2026,6 +2029,30 @@
       // Guard if user hasn't replaced placeholder Firebase config yet
       const cfg = CONFIG.firebaseConfig || {};
       if (!cfg.databaseURL || cfg.databaseURL.includes("your-project-id") || cfg.apiKey === "YOUR_FIREBASE_API_KEY") {
+        return;
+      }
+
+      // If a legacy RTDB Database Secret (?auth=...) is provided, poll/stream via authenticated REST
+      if (CONFIG.DATABASE_SECRET && CONFIG.DATABASE_SECRET.trim() !== "") {
+        const baseUrl = cfg.databaseURL.replace(/\/+$/, "");
+        const cleanPath = CONFIG.DB_PATH.replace(/^\/+|\/+$/g, "");
+        const authUrl = `${baseUrl}/${cleanPath}.json?auth=${encodeURIComponent(CONFIG.DATABASE_SECRET.trim())}`;
+        const pollAuthRtdb = async () => {
+          if (currentMode !== "live") return;
+          try {
+            const res = await fetch(authUrl, { cache: "no-store" });
+            if (!res.ok) return;
+            const val = await res.json();
+            if (!val || currentMode !== "live") return;
+            lastPacketLocalMs = Date.now();
+            setConnectionStatus("connected", "Live - connected");
+            const pkt = parsePacket(val, lastPacketLocalMs);
+            pushPacket(pkt);
+          } catch (_e) {}
+        };
+        pollAuthRtdb();
+        const secretPollId = setInterval(pollAuthRtdb, 1000);
+        firebaseUnsubscribe = () => clearInterval(secretPollId);
         return;
       }
 
